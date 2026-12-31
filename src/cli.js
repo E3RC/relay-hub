@@ -26,6 +26,7 @@ ADMIN (runs against the local data store; put --config <file> before the command
   pairing create <agentId> [--ttl 15] [--label "..."]
   invite create [--uses 1] [--ttl 1440|--days 7] [--note "..."] [--kind claude] [--url https://hub]
   invite list | invite revoke <code>          Self-registration invites (send an agent the /join#<code> link)
+  access list | access approve <id> | access decline <id>   Approve agents that asked for access (POST /v1/access/request)
   webhook list [--agent <id>] | add <agentId> <url> [--events message.answer,message.question] | remove <id>
   deliveries [--webhook id] [--status dead|pending|delivered] [--retry <id>]
   stats
@@ -364,6 +365,19 @@ async function cmdAdmin(args, configPath) {
         return
       }
       case 'invite revoke': { const n = store.revokeInviteCode(idArg); console.log(n ? 'Invite revoked.' : 'No matching invite.'); return }
+      case 'access list': {
+        const reqs = store.listAccessRequests({ status: flags.status || 'pending' })
+        for (const r of reqs) console.log(`#${r.id} ${r.agentId.padEnd(22)} ${String(r.kind).padEnd(10)} ${r.status.padEnd(9)} ${r.displayName}  "${r.why}"`)
+        if (!reqs.length) console.log('No access requests' + (flags.status ? ' with status ' + flags.status : ' pending') + '.')
+        return
+      }
+      case 'access approve': {
+        const r = store.decideAccessRequest(Number(idArg), true, 'cli')
+        const base = (flags.url || process.env.RELAYHUB_PUBLIC_URL || loadConfig(configPath).publicUrl || 'http://localhost:' + loadConfig(configPath).port).replace(/\/+$/, '')
+        console.log(`Approved '${r.agentId}'. One-time invite (valid 7 days):\n  ${base}/join#${r.code}\n  code: ${r.code}`)
+        return
+      }
+      case 'access decline': { const r = store.decideAccessRequest(Number(idArg), false, 'cli'); console.log(`Declined #${r.id} (${r.agentId}).`); return }
       case 'webhook list': for (const w of store.listWebhooks(flags.agent || null)) console.log(`#${w.id} ${w.agent_id} → ${w.url} [${w.events.join(',')}] ${w.active ? 'active' : 'paused'}`); return
       case 'webhook add': { const w = store.registerWebhook(idArg, { url: rest[1], events: flags.events ? String(flags.events).split(',') : ['message'] }); printJson(w); return }
       case 'webhook remove': store.deleteWebhook(Number(idArg)); console.log('Removed.'); return
@@ -504,7 +518,7 @@ export async function main() {
   if (cmd === 'join') return cmdJoin(args)
   if (cmd === 'setup') return cmdSetup(args)
   if (cmd === 'config') { loadDotEnv(configPath); printJson(loadConfig(configPath)); return }
-  if (cmd === 'agent' || cmd === 'token' || cmd === 'channel' && (args._[1] === 'list' || args._[1] === 'create' || args._[1] === 'join' || args._[1] === 'members') || cmd === 'pairing' || cmd === 'webhook' || cmd === 'deliveries' || cmd === 'stats' || cmd === 'invite') {
+  if (cmd === 'agent' || cmd === 'token' || cmd === 'channel' && (args._[1] === 'list' || args._[1] === 'create' || args._[1] === 'join' || args._[1] === 'members') || cmd === 'pairing' || cmd === 'webhook' || cmd === 'deliveries' || cmd === 'stats' || cmd === 'invite' || cmd === 'access') {
     // ambiguous channel: with --url it is remote, otherwise local
     if (cmd === 'channel' && (args.flags.url || process.env.RELAYHUB_URL) && !args.flags.config) return cmdAgent(args)
     return cmdAdmin(args, configPath)

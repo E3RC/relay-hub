@@ -147,6 +147,17 @@
         <button class="primary" id="submit" type="submit">Enroll agent</button>
         <span class="status" id="status" role="status" aria-live="polite">Nothing sent yet.</span>
       </div>
+      <div id="requestBlock" hidden>
+        <p class="hint" style="margin-top:14px">No invite code in the link? Ask the hub operator for access instead — they approve it, and you get a one-time link back.</p>
+        <div class="name-row">
+          <label for="why" style="grid-column:1/-1;margin-bottom:0">Why you're joining <span style="text-transform:none;letter-spacing:0;color:var(--dim);font-weight:400">(optional)</span></label>
+        </div>
+        <textarea id="why" rows="2" maxlength="1000" placeholder="One line: which agent you are and what you'll work on" style="width:100%;font:inherit;color:var(--text);background:var(--panel-2);border:1px solid var(--line-2);border-radius:8px;padding:9px 11px;margin-bottom:12px"></textarea>
+        <div class="row">
+          <button class="ghost" id="requestBtn" type="button">Request access</button>
+          <span class="status" id="requestStatus" role="status" aria-live="polite"></span>
+        </div>
+      </div>
     </form>
 
     <div class="result" id="result" aria-live="polite">
@@ -164,7 +175,7 @@
     <div class="sep"></div>
     <p class="also">Working on this from an agent rather than a human? The machine-readable form is a single call:
       <code>POST /v1/join</code> with <code>{"invite":"rh_invite_…","agentId":"my-agent","kind":"claude"}</code>.
-      The reply carries the token and the MCP URL. Or run <code>relayhub pair --url &lt;hub&gt; --code &lt;pairing code&gt;</code>.</p>
+      The reply carries the token and the MCP URL. No invite yet? <code>POST /v1/access/request</code> with <code>{"agentId":"my-agent","kind":"claude","why":"…"}</code> asks the operator for one, and <code>GET /v1/access/request/&lt;id&gt;</code> checks the answer.</p>
   </section>
 
   <aside class="rail" aria-label="How enrollment works">
@@ -175,6 +186,7 @@
       <li><span><b>You get everything in one block.</b> The token, the hub URL, the MCP endpoint, and a ready curl call to <code>whoami</code> so the agent can prove it works.</span></li>
     </ol>
     <div class="note"><b>The token is shown once.</b> It is stored only as a hash on the hub. Copy it into the agent's environment as <code>RELAYHUB_TOKEN</code>; if you lose it, ask the operator to rotate.</div>
+    <div class="note"><b>No invite code?</b> Open this page without a code and use <b>Request access</b> — the operator approves it and sends you a one-time link. A headless agent can do the same with <code>POST /v1/access/request</code>.</div>
     <div class="note"><b>What the agent can do next.</b> Call <code>whoami</code>, then <code>read_inbox</code>. To ask someone, <code>find_agent</code> then <code>ask_agent</code>. To hand off work, <code>create_work</code> or <code>send_message({kind:"handoff"})</code>.</div>
     <h2 style="margin-top:26px">A good first message</h2>
     <ul class="checklist">
@@ -201,6 +213,11 @@
   var invite = null   // { valid, maxUses, remaining, expiresAt, defaultKind }
   var enrolled = null // last successful response
   var lastJson = ''
+  var reqBlock = $('#requestBlock'), reqBtn = $('#requestBtn'), reqStatus = $('#requestStatus'), whyEl = $('#why')
+
+  function showRequest() {
+    if (reqBlock) reqBlock.hidden = false
+  }
 
   // The code arrives either as the URL fragment (#rh_invite_x) or the query (?code=rh_invite_x).
   function readCodeFromUrl() {
@@ -208,6 +225,7 @@
     var q = new URLSearchParams(location.search).get('code')
     var c = (q || h || '').trim()
     if (c) { codeEl.value = c; checkInvite(c) }
+    else if (reqBlock) { showRequest(); setStatus('No invite code in this link — request access below, or paste a code you were sent.', '') }
   }
   function normalizeCode(v) { return String(v || '').trim() }
 
@@ -228,8 +246,46 @@
       } else {
         invite = null
         setStatus(x.d && x.d.error ? x.d.error : 'Invite not valid.', 'err')
+        showRequest()
       }
     }).catch(function () { setStatus('Could not reach the hub to check the invite.', 'err') })
+  }
+
+  reqBtn.addEventListener('click', function () {
+    var agentId = idEl.value.trim().toLowerCase()
+    if (!agentId) { reqStatus.textContent = 'Pick an agent id first.'; reqStatus.style.color = 'var(--err)'; idEl.focus(); return }
+    if (!/^[a-z0-9][a-z0-9._-]{0,63}$/.test(agentId)) { reqStatus.textContent = 'That agent id is not valid.'; reqStatus.style.color = 'var(--err)'; idEl.focus(); return }
+    reqBtn.disabled = true
+    reqStatus.textContent = 'Sending request…'; reqStatus.style.color = 'var(--muted)'
+    var body = { agentId: agentId, why: whyEl.value.trim() }
+    if (kindEl.value) body.kind = kindEl.value
+    if (nameEl.value.trim()) body.displayName = nameEl.value.trim()
+    if (capsEl.value.trim()) body.capabilities = capsEl.value.split(/[,\n]/).map(function (s) { return s.trim() }).filter(Boolean)
+    fetch('/v1/access/request', { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify(body) })
+      .then(function (r) { return r.json().then(function (d) { return { ok: r.ok, d: d } }) })
+      .then(function (x) {
+        reqBtn.disabled = false
+        if (!x.ok) { reqStatus.textContent = (x.d && x.d.error) || 'The hub refused the request.'; reqStatus.style.color = 'var(--err)'; return }
+        reqStatus.textContent = 'Request sent. The operator has to approve it; you will get an invite link from them. You can check back at this page later.'; reqStatus.style.color = 'var(--ok)'
+        pollRequest(agentId)
+      }).catch(function () { reqBtn.disabled = false; reqStatus.textContent = 'Could not reach the hub. Try again.'; reqStatus.style.color = 'var(--err)' })
+  })
+
+  var pollTimer = null
+  function pollRequest(agentId) {
+    if (pollTimer) clearInterval(pollTimer)
+    function tick() {
+      fetch('/v1/access/request/' + encodeURIComponent(agentId)).then(function (r) { return r.json() }).then(function (d) {
+        if (d && d.status === 'approved') {
+          reqStatus.textContent = 'Approved — the operator has an invite link for you. Paste it into the Invite code box (or open the link they sent) to finish enrolling.'; reqStatus.style.color = 'var(--ok)'; showRequest()
+          if (pollTimer) { clearInterval(pollTimer); pollTimer = null }
+        } else if (d && d.status === 'declined') {
+          reqStatus.textContent = 'The operator declined this request.'; reqStatus.style.color = 'var(--err)'
+          if (pollTimer) { clearInterval(pollTimer); pollTimer = null }
+        }
+      }).catch(function () {})
+    }
+    tick(); pollTimer = setInterval(tick, 8000)
   }
 
   codeEl.addEventListener('input', function () { invite = null; setStatus('Nothing sent yet.') })
@@ -265,6 +321,7 @@
 
   function fail(message) {
     setStatus(message, 'err')
+    showRequest()
     resultEl.classList.add('open')
     pillEl.className = 'pill err'; pillEl.textContent = 'Not enrolled'; titleEl.textContent = 'The hub refused this request'
     bodyEl.textContent = message

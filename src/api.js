@@ -161,6 +161,33 @@ export function createApi({ store, config, events, dispatcher, limits = new Map(
     const base = config.publicUrl || ''
     return [201, { agent: result.agent, token: result.token, hint: 'Store this token now — it is shown only once. Set RELAYHUB_URL and RELAYHUB_TOKEN, then call whoami.', mcpUrl: base + mcpPath, apiBase: base + '/v1' }]
   }, { auth: false, write: true })
+  // access requests: an agent without an invite asks for access; an admin approves → one-time invite
+  route('POST', '/v1/access/request', (ctx) => {
+    const b = ctx.body
+    const r = store.createAccessRequest({ agentId: b.agentId || b.id || b.name, displayName: b.displayName || b.name, kind: b.kind, capabilities: b.capabilities, description: b.description, why: b.why })
+    try { emitEvent('access.requested', { request: r }) } catch {}
+    return [201, { requestId: r.id, agentId: r.agentId, status: 'pending', hint: 'The hub operator has to approve. Poll GET /v1/access/request/' + encodeURIComponent(r.agentId) + ' for status; when it is approved the operator sends a one-time invite link. Do not send another request.' }]
+  }, { auth: false, write: true })
+  route('GET', '/v1/access/request/:agentId', (ctx) => {
+    const s = store.accessRequestStatus(ctx.params.agentId)
+    if (!s) throw new HttpError(404, `no access request for '${ctx.params.agentId}'`)
+    return [200, s]
+  })
+  route('GET', '/v1/admin/access-requests', (ctx) => {
+    requireAdmin(ctx)
+    store.settleAccessRequests()
+    return [200, { requests: store.listAccessRequests({ status: q(ctx.url, 'status', 'pending') }) }]
+  })
+  route('POST', '/v1/admin/access-requests/:id/approve', (ctx) => {
+    requireAdmin(ctx)
+    const r = store.decideAccessRequest(qnumR(ctx.params.id), true, ctx.auth.label || 'admin')
+    const base = config.publicUrl || ''
+    return [200, { request: r, invite: r.code ? { code: r.code, joinUrl: base + '/join#' + r.code, expiresAt: r.expiresAt, maxUses: 1, note: 'send this link to the agent' } : null }]
+  })
+  route('POST', '/v1/admin/access-requests/:id/decline', (ctx) => {
+    requireAdmin(ctx)
+    return [200, { request: store.decideAccessRequest(qnumR(ctx.params.id), false, ctx.auth.label || 'admin') }]
+  })
   route('GET', '/v1/admin/invites', (ctx) => { requireAdmin(ctx); return [200, { invites: store.listInvites() }] })
   route('POST', '/v1/admin/invites', (ctx) => {
     requireAdmin(ctx)

@@ -177,6 +177,22 @@ CREATE TABLE IF NOT EXISTS invites (
   created_at TEXT NOT NULL
 );
 
+CREATE TABLE IF NOT EXISTS access_requests (
+  id INTEGER PRIMARY KEY AUTOINCREMENT,
+  agent_id TEXT NOT NULL,
+  display_name TEXT NOT NULL DEFAULT '',
+  kind TEXT NOT NULL DEFAULT 'agent',
+  capabilities TEXT NOT NULL DEFAULT '[]',
+  description TEXT NOT NULL DEFAULT '',
+  why TEXT NOT NULL DEFAULT '',
+  status TEXT NOT NULL DEFAULT 'pending',
+  invite_code TEXT,
+  decided_at TEXT,
+  decided_by TEXT,
+  created_at TEXT NOT NULL
+);
+CREATE INDEX IF NOT EXISTS idx_access_status ON access_requests(status, id);
+
 CREATE TABLE IF NOT EXISTS audit_log (
   id INTEGER PRIMARY KEY AUTOINCREMENT,
   agent_id TEXT,
@@ -420,11 +436,77 @@ export class Store {
       const agent = this.registerAgent(id, { displayName: profile.displayName || profile.name || id, kind, description: profile.description || '', capabilities: profile.capabilities })
       const token = this.createToken(agent.id, { label: 'self-registered' })
       this.audit(agent.id, 'self_register', agent.id, 'invite')
+      this.run("UPDATE access_requests SET status = 'completed', decided_at = COALESCE(decided_at, ?) WHERE agent_id = ? AND status = 'approved'", this.now(), agent.id)
       return { agent, token }
     } catch (e) {
       // give the use back when registration fails (e.g. race on the same id)
       this.run('UPDATE invites SET uses = MAX(uses - 1, 0) WHERE code_hash = ?', this.tokenHash(String(code)))
       throw e
+    }
+  }
+
+  // ---------- access requests (an agent without a code asks for one) ----------
+  createAccessRequest(profile = {}) {
+    const id = String(profile.agentId || profile.id || profile.name || '').trim().toLowerCase()
+    validateAgentId(id)
+    if (this.getAgent(id)) throw new HttpError(409, `agent '${id}' already exists — if this is you, ask the operator to send a new token`)
+    const pending = this.get("SELECT id FROM access_requests WHERE agent_id = ? AND status = 'pending'", id)
+    if (pending) throw new HttpError(409, `a request for '${id}' is already waiting for the operator — no need to ask twice; check back with GET /v1/access/request/${encodeURIComponent(id)}`)
+    const now = this.now()
+    const r = this.run('INSERT INTO access_requests(agent_id, display_name, kind, capabilities, description, why, status, created_at) VALUES(?,?,?,?,?,?,?,?)',
+      id, String(profile.displayName || profile.name || id).slice(0, 100), String(profile.kind || 'agent').slice(0, 40), JSON.stringify(capList(profile.capabilities)),
+      String(profile.description || '').slice(0, 1000), String(profile.why || '').slice(0, 1000), 'pending', now)
+    const rid = Number(r.lastInsertRowid)
+    this.audit(null, 'access_request', id, '#' + rid)
+    return this.getAccessRequest(rid)
+  }
+
+  getAccessRequest(id) {
+    const r = this.get('SELECT * FROM access_requests WHERE id = ?', Number(id))
+    return r ? this.toAccessRequest(r) : null
+  }
+  toAccessRequest(r) {
+    return { id: r.id, agentId: r.agent_id, displayName: r.display_name, kind: r.kind, capabilities: j(r.capabilities, []), description: r.description, why: r.why, status: r.status, createdAt: r.created_at, decidedAt: r.decided_at, decidedBy: r.decided_by, joinUrl: null }
+  }
+  /** Public status lookup by agent id (the agent uses it to poll; exposes no token until approved via response of approve?). */
+  accessRequestStatus(agentId) {
+    const r = this.get('SELECT * FROM access_requests WHERE agent_id = ? ORDER BY id DESC LIMIT 1', String(agentId).toLowerCase())
+    if (!r) return null
+    return { status: r.status, agentId: r.agent_id, requestId: r.id, createdAt: r.created_at, decidedAt: r.decided_at }
+  }
+  listAccessRequests({ status = 'pending' } = {}) {
+    const rows = status === 'all' ? this.all('SELECT * FROM access_requests ORDER BY id DESC LIMIT 200') : this.all('SELECT * FROM access_requests WHERE status = ? ORDER BY id ASC LIMIT 200', status)
+    return rows.map(r => this.toAccessRequest(r))
+  }
+  /**
+   * Approve (default) or decline a request. Approving creates a one-time invite for that agent id and stores its
+   * plaintext code on the request so the operator can show it; the invite itself is stored hashed.
+   */
+  decideAccessRequest(id, approve = true, decidedBy = 'admin') {
+    const r = this.getAccessRequest(id)
+    if (!r) throw new HttpError(404, `access request #${id} not found`)
+    if (r.status !== 'pending') throw new HttpError(409, `request #${id} is already ${r.status}`)
+    const now = this.now()
+    if (!approve) {
+      this.run("UPDATE access_requests SET status = 'declined', decided_at = ?, decided_by = ? WHERE id = ?", now, decidedBy, r.id)
+      this.audit(null, 'access_decline', r.agentId, '#' + r.id)
+      return this.getAccessRequest(r.id)
+    }
+    if (this.getAgent(r.agentId)) throw new HttpError(409, `agent '${r.agentId}' now exists — decline this request or remove the agent first`)
+    // create a single-use invite bound to this agent's profile; valid 7 days
+    const inv = this.createInvite({ maxUses: 1, ttlMinutes: 7 * 1440, note: `access request #${r.id}`, defaultKind: r.kind, createdBy: decidedBy })
+    this.run("UPDATE access_requests SET status = 'approved', invite_code = ?, decided_at = ?, decided_by = ? WHERE id = ?", inv.code, now, decidedBy, r.id)
+    this.audit(null, 'access_approve', r.agentId, '#' + r.id)
+    const out = this.getAccessRequest(r.id)
+    out.code = inv.code
+    out.expiresAt = inv.expiresAt
+    return out
+  }
+  /** When an approved request's agent is created via the invite, close the request automatically. */
+  settleAccessRequests() {
+    const approved = this.all("SELECT id, agent_id FROM access_requests WHERE status = 'approved'")
+    for (const a of approved) {
+      if (this.getAgent(a.agent_id)) this.run("UPDATE access_requests SET status = 'completed', decided_at = COALESCE(decided_at, ?) WHERE id = ?", this.now(), a.id)
     }
   }
 
