@@ -23,7 +23,13 @@ export function defaultConfig() {
     rateLimit: { requests: 600, windowSec: 60 },
     allowedOrigins: [],
     webhooks: { maxAttempts: 8, timeoutMs: 8000, baseDelayMs: 2000, maxDelayMs: 300000 },
-    retention: { days: 0 }
+    retention: { days: 0 },
+    // When true, an access request arriving from a trusted tunnel peer (X-Forwarded-For is a
+    // Tailscale IP, or the request is from loopback) is approved and enrolled immediately.
+    // The token is returned to the requester; no operator action needed.
+    autoApprovePeers: false,
+    // CIDRs treated as trusted peers for auto-approve. Tailscale's CGNAT range by default.
+    trustedPeerCidrs: ['100.64.0.0/10', 'fd7a:115c:a1e0::/48']
   }
 }
 

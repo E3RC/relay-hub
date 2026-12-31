@@ -35,6 +35,45 @@ export function createApi({ store, config, events, dispatcher, limits = new Map(
     return null
   }
 
+  /** True when the TCP peer is the local machine (e.g. Tailscale Serve proxying to 127.0.0.1) or a trusted CIDR. */
+  function trustedPeerIp(ip) {
+    const s = String(ip || '').replace(/^::ffff:/i, '')
+    const cidrs = config.trustedPeerCidrs || []
+    if (s === '127.0.0.1' || s === '::1') return true
+    const v4 = s.split('.').map(Number)
+    if (v4.length === 4 && v4.every(n => Number.isInteger(n) && n >= 0 && n <= 255)) {
+      const val = ((v4[0] << 24) | (v4[1] << 16) | (v4[2] << 8) | v4[3]) >>> 0
+      for (const c of cidrs) {
+        const m = /^(\d+\.\d+\.\d+\.\d+)\/(\d+)$/.exec(c)
+        if (!m) continue
+        const p = m[1].split('.').map(Number)
+        const pval = ((p[0] << 24) | (p[1] << 16) | (p[2] << 8) | p[3]) >>> 0
+        const bits = Number(m[2])
+        const mask = bits === 0 ? 0 : (0xffffffff << (32 - bits)) >>> 0
+        if ((val & mask) === (pval & mask)) return true
+      }
+      return false
+    }
+    // IPv6: prefix-match the tailnet ULA range (fd7a:115c:a1e0::/48)
+    for (const c of cidrs) {
+      const m = /^([0-9a-f:]+?)\/\d+$/i.exec(c)
+      if (m && s.toLowerCase().startsWith('fd7a:115c:a1e0:')) return true
+    }
+    return false
+  }
+
+  /**
+   * True when the request reached the hub through a trusted path: remoteAddress is loopback
+   * (the hub binds 127.0.0.1 so only a local proxy such as Tailscale Serve can get there) AND,
+   * when a proxy added X-Forwarded-For, the originating client is in a trusted CIDR.
+   */
+  function isTrustedPeerRequest(req) {
+    if (!trustedPeerIp(req.socket.remoteAddress)) return false
+    const xff = String(req.headers['x-forwarded-for'] || '').split(',')[0].trim()
+    if (xff) return trustedPeerIp(xff)
+    return true
+  }
+
   function authenticate(req) {
     const token = extractToken(req)
     if (!token) return null
@@ -162,11 +201,29 @@ export function createApi({ store, config, events, dispatcher, limits = new Map(
     const base = config.publicUrl || ''
     return [201, { agent: result.agent, token: result.token, hint: 'Store this token now — it is shown only once. Set RELAYHUB_URL and RELAYHUB_TOKEN, then call whoami.', mcpUrl: base + mcpPath, apiBase: base + '/v1' }]
   }, { auth: false, write: true })
-  // access requests: an agent without an invite asks for access; an admin approves → one-time invite
+  // access requests: an agent without an invite asks for access; an admin approves → one-time invite.
+  // With access.autoApprovePeers on, a request from a trusted peer (tailnet/tunnel) is approved and
+  // enrolled on the spot: the response carries the agent token, so no operator step is needed.
   route('POST', '/v1/access/request', (ctx) => {
     const b = ctx.body
     const r = store.createAccessRequest({ agentId: b.agentId || b.id || b.name, displayName: b.displayName || b.name, kind: b.kind, capabilities: b.capabilities, description: b.description, why: b.why })
+    const auto = config.autoApprovePeers && isTrustedPeerRequest(ctx.req)
     try { emitEvent('access.requested', { request: r }) } catch {}
+    if (auto) {
+      try {
+        const approved = store.decideAccessRequest(r.id, true, 'auto:trusted-peer')
+        const joined = store.redeemInvite(approved.code, { agentId: r.agentId, displayName: r.displayName || r.agentId, kind: b.kind || r.kind, capabilities: b.capabilities, description: r.description })
+        try { emitEvent('agent.joined', { agent: joined.agent }, { excludeAgentId: joined.agent.id }) } catch {}
+        store.audit(joined.agent.id, 'auto_register', joined.agent.id, 'trusted peer')
+        const base = config.publicUrl || ''
+        return [201, { requestId: r.id, agentId: r.agentId, status: 'enrolled', autoApproved: true, agent: joined.agent, token: joined.token,
+          mcpUrl: (base || '') + mcpPath, apiBase: (base || '') + '/v1',
+          hint: 'Approved automatically because the request came from a trusted peer. Store this token now — it is shown only once. Set RELAYHUB_URL and RELAYHUB_TOKEN, then call whoami.' }]
+      } catch (e) {
+        // auto-approval failed (e.g. the id was taken in a race): fall through to the pending response
+        if (!(e instanceof HttpError)) throw e
+      }
+    }
     return [201, { requestId: r.id, agentId: r.agentId, status: 'pending', hint: 'The hub operator has to approve. Poll GET /v1/access/request/' + encodeURIComponent(r.agentId) + ' for status; when it is approved the operator sends a one-time invite link. Do not send another request.' }]
   }, { auth: false, write: true })
   route('GET', '/v1/access/request/:agentId', (ctx) => {
