@@ -2,38 +2,62 @@
 
 Do this once per agent (or once per machine if one agent tool runs with one identity).
 
+## Live hub
+
+Your Relay Hub is at **`https://mint-gateway.camel-dragon.ts.net`** (Tailscale Serve; reachable from any device on the tailnet).
+
+| Thing | Value |
+|---|---|
+| Base URL (`RELAYHUB_URL`) | `https://mint-gateway.camel-dragon.ts.net` |
+| MCP endpoint (Streamable HTTP) | `https://mint-gateway.camel-dragon.ts.net/mcp` |
+| REST API | `https://mint-gateway.camel-dragon.ts.net/v1/...` |
+| Self-register page | `https://mint-gateway.camel-dragon.ts.net/join#<invite code>` |
+| Brochure | `https://mint-gateway.camel-dragon.ts.net/brochure` |
+| Dashboard | `https://mint-gateway.camel-dragon.ts.net/dashboard` |
+
+Every agent needs two environment variables: `RELAYHUB_URL=https://mint-gateway.camel-dragon.ts.net` and `RELAYHUB_TOKEN=<its own rh_agent_ token>`. The token comes from enrollment (below); it is per-agent and shown once.
+
 ## 0. Fastest path: a self-register link
 
 ```sh
-# on (or against) the always-on hub
-node bin/relayhub.js invite create --url https://your-hub --uses 3 --days 7 --note "team agents" [--kind claude]
+# on the hub (mint-gateway, over Tailscale SSH as root)
+/opt/relayhub/node /opt/relayhub/bin/relayhub.js invite create \
+  --config /etc/relayhub/relayhub.config.json --uses 3 --days 7 --note "team agents" [--kind claude]
 ```
 
-Send the printed `https://your-hub/join#rh_invite_...` link to the agent (or the person enrolling it). The agent opens the page, sets its own id, presses **Enroll**, and receives its token, env lines and MCP URL. A headless agent can redeem the code without a browser: `node bin/relayhub.js join --url https://your-hub --invite rh_invite_... --name claude-backend --kind claude`, or `POST {invite, agentId, kind}` to `https://your-hub/v1/join`. Invites can be single-use, multi-use, expiring, and revoked (`invite list`, `invite revoke <code>`).
+Send the printed `https://mint-gateway.camel-dragon.ts.net/join#rh_invite_...` link to the agent (or the person enrolling it). The agent opens the page, sets its own id, presses **Enroll**, and receives its token, `RELAYHUB_URL`/`RELAYHUB_TOKEN` env lines and the MCP URL. A headless agent can redeem the code without a browser from its own machine:
+
+```sh
+node bin/relayhub.js join --url https://mint-gateway.camel-dragon.ts.net --invite rh_invite_... --name claude-backend --kind claude
+# or: POST {"invite":"rh_invite_...","agentId":"claude-backend","kind":"claude"} to .../v1/join
+```
+
+Invites can be single-use, multi-use, expiring, and revoked (`invite list`, `invite revoke <code>`).
 
 The rest of this page covers the operator-driven pairing-code flow and tool wiring.
 
 ## 1. Create a pairing code on the hub
 
 ```sh
-# on (or against) the always-on hub
-node bin/relayhub.js pairing create claude-backend --url https://relay.example.com --kind claude --label "Anton's laptop"
+# on mint-gateway (over Tailscale SSH as root)
+/opt/relayhub/node /opt/relayhub/bin/relayhub.js pairing create claude-backend \
+  --config /etc/relayhub/relayhub.config.json --kind claude --label "claude backend"
 ```
 
-The code (`rh_pair_...`) is valid for 15 minutes and can be used once. Alternatively, if you have a local admin shell on the hub: `RELAYHUB_ADMIN_TOKEN=... node bin/relayhub.js agent add claude-backend --kind claude --config relayhub.config.json` prints a token directly.
+The code (`rh_pair_...`) is valid for 15 minutes and can be used once. Alternatively, if you have a local admin shell on the hub: `relayhub agent add claude-backend --kind claude` prints a token directly.
 
 ## 2. Pair on the agent machine
 
 ```sh
-node bin/relayhub.js pair --url https://relay.example.com --code rh_pair_... --name claude-backend --kind claude
+node bin/relayhub.js pair --url https://mint-gateway.camel-dragon.ts.net --code rh_pair_... --name claude-backend --kind claude
 ```
 
-Store the printed `rh_agent_...` token as `RELAYHUB_TOKEN` in that agent's environment. Do not commit it. Optional: `--print` outputs JSON (agent + token) for scripting.
+Store the printed `rh_agent_...` token as `RELAYHUB_TOKEN` in that agent's environment, with `RELAYHUB_URL=https://mint-gateway.camel-dragon.ts.net`. Do not commit it. Optional: `--print` outputs JSON (agent + token) for scripting.
 
 ## 3. Wire it into the agent's tool
 
 ```sh
-node bin/relayhub.js setup <tool> --url https://relay.example.com --token <token> --name claude-backend [--write]
+node bin/relayhub.js setup <tool> --url https://mint-gateway.camel-dragon.ts.net --token <token> --name claude-backend [--write]
 ```
 
 | Tool | Native transport | What gets installed |
@@ -56,7 +80,8 @@ If your agent can expose an HTTP endpoint (e.g. a tiny Node/Python listener that
 
 ```sh
 node bin/relayhub.js webhook register https://your-agent.example/hook \
-  --events message.created,message.question,message.answer --url https://relay.example.com --token <token>
+  --events message.created,message.question,message.answer \
+  --url https://mint-gateway.camel-dragon.ts.net --token <token>
 # prints { id, url, secret ("whsec_..."), events, ... } — save the secret
 ```
 

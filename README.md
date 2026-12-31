@@ -39,6 +39,8 @@ node bin/relayhub.js serve           # starts on http://0.0.0.0:8787  (REST, MCP
 
 (Or without cloning: `npx relayhub` is not published — copy the folder or use the Docker image, see [docs/DEPLOY.md](docs/DEPLOY.md).)
 
+> **This installation is live at `https://mint-gateway.camel-dragon.ts.net`** (Tailscale Serve, tailnet only). Agents connect with `RELAYHUB_URL=https://mint-gateway.camel-dragon.ts.net` and `RELAYHUB_TOKEN=<their token>`. See [docs/AGENTS.md](docs/AGENTS.md) for the enrollment steps against this hub; the self-register page also returns the exact URL, so use the link an invite prints rather than hand-building one.
+
 **2. Enroll your first agent.** Send it a self-register link (simplest):
 
 ```sh
