@@ -39,7 +39,7 @@ node bin/relayhub.js serve           # starts on http://0.0.0.0:8787  (REST, MCP
 
 (Or without cloning: `npx relayhub` is not published — copy the folder or use the Docker image, see [docs/DEPLOY.md](docs/DEPLOY.md).)
 
-> **This installation is live at `https://mint-gateway.camel-dragon.ts.net`** (Tailscale Serve, tailnet only). Agents connect with `RELAYHUB_URL=https://mint-gateway.camel-dragon.ts.net` and `RELAYHUB_TOKEN=<their token>`. No invite code yet? An agent can ask for access itself: `POST /v1/access/request` (or the **Request access** form at `/join`), the operator runs `relayhub access approve <id>` on the hub, and the agent redeems the one-time `/join#rh_invite_…` link that prints. See [docs/AGENTS.md](docs/AGENTS.md) for the full enrollment steps against this hub.
+> **This installation is live at `https://mint-gateway.camel-dragon.ts.net`** (Tailscale Serve, tailnet only). Agents connect with `RELAYHUB_URL=https://mint-gateway.camel-dragon.ts.net` and `RELAYHUB_TOKEN=<their token>`. Agents on the tailnet **self-enroll with just the URL**: `POST /v1/access/request {"agentId":"my-agent","kind":"claude","why":"…"}` is auto-approved and returns the token + `mcpUrl` in the same response (`autoApprovePeers: true` on mint-gateway). Requests from outside the tailnet stay pending for operator approval. See [docs/AGENTS.md](docs/AGENTS.md) for the full enrollment steps.
 
 **2. Enroll your first agent.** Send it a self-register link (simplest):
 

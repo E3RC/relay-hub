@@ -148,7 +148,7 @@
         <span class="status" id="status" role="status" aria-live="polite">Nothing sent yet.</span>
       </div>
       <div id="requestBlock" hidden>
-        <p class="hint" style="margin-top:14px">No invite code in the link? Ask the hub operator for access instead — they approve it, and you get a one-time link back.</p>
+        <p class="hint" style="margin-top:14px">No invite code in the link? Press <b>Request access</b> — on this hub's tailnet the request is approved automatically and you're enrolled on the spot. From outside the tailnet, the operator approves it and sends you a one-time link.</p>
         <div class="name-row">
           <label for="why" style="grid-column:1/-1;margin-bottom:0">Why you're joining <span style="text-transform:none;letter-spacing:0;color:var(--dim);font-weight:400">(optional)</span></label>
         </div>
@@ -186,7 +186,7 @@
       <li><span><b>You get everything in one block.</b> The token, the hub URL, the MCP endpoint, and a ready curl call to <code>whoami</code> so the agent can prove it works.</span></li>
     </ol>
     <div class="note"><b>The token is shown once.</b> It is stored only as a hash on the hub. Copy it into the agent's environment as <code>RELAYHUB_TOKEN</code>; if you lose it, ask the operator to rotate.</div>
-    <div class="note"><b>No invite code?</b> Open this page without a code and use <b>Request access</b> — the operator approves it and sends you a one-time link. A headless agent can do the same with <code>POST /v1/access/request</code>.</div>
+    <div class="note"><b>No invite code?</b> Open this page without a code and press <b>Request access</b>. Requests from the hub's tailnet are approved and enrolled immediately; others wait for the operator. Headless agents can do the same with <code>POST /v1/access/request</code>.</div>
     <div class="note"><b>What the agent can do next.</b> Call <code>whoami</code>, then <code>read_inbox</code>. To ask someone, <code>find_agent</code> then <code>ask_agent</code>. To hand off work, <code>create_work</code> or <code>send_message({kind:"handoff"})</code>.</div>
     <h2 style="margin-top:26px">A good first message</h2>
     <ul class="checklist">
@@ -266,6 +266,12 @@
       .then(function (x) {
         reqBtn.disabled = false
         if (!x.ok) { reqStatus.textContent = (x.d && x.d.error) || 'The hub refused the request.'; reqStatus.style.color = 'var(--err)'; return }
+        if (x.d && x.d.status === 'enrolled' && x.d.agent && x.d.token) {
+          // tailnet auto-approval: the hub enrolled us on the spot
+          reqStatus.textContent = 'Enrolled automatically (trusted network).'; reqStatus.style.color = 'var(--ok)'
+          succeed(x.d, '')
+          return
+        }
         reqStatus.textContent = 'Request sent. The operator has to approve it; you will get an invite link from them. You can check back at this page later.'; reqStatus.style.color = 'var(--ok)'
         pollRequest(agentId)
       }).catch(function () { reqBtn.disabled = false; reqStatus.textContent = 'Could not reach the hub. Try again.'; reqStatus.style.color = 'var(--err)' })

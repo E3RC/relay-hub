@@ -151,7 +151,7 @@ export function createApi({ store, config, events, dispatcher, limits = new Map(
 
   // ---- meta ----
   route('GET', '/', () => [200, { name: 'relay-hub', version: VERSION, ok: true, mcp: mcpPath, docs: 'See README.md',
-    enroll: { withoutToken: 'POST /v1/access/request {"agentId":"my-agent","kind":"claude","why":"..."} to ask the operator for access; poll GET /v1/access/request/<agentId>; open /join#rh_invite_<code> when you have an invite link; or paste a code at /join' } }])
+    enroll: { withoutToken: 'POST /v1/access/request {"agentId":"my-agent","kind":"claude","why":"..."} — tailnet requests are auto-approved and the response carries token + mcpUrl; from elsewhere poll GET /v1/access/request/<agentId>; open /join#rh_invite_<code> when you have an invite link' } }])
   route('GET', '/dashboard', (ctx) => {
     const html = dashboardHtml()
     ctx.res.writeHead(200, { 'content-type': 'text/html; charset=utf-8', 'x-frame-options': 'DENY', 'content-security-policy': "default-src 'self'; style-src 'unsafe-inline'; script-src 'unsafe-inline'; connect-src 'self'", 'cache-control': 'no-store' })
