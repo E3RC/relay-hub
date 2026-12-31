@@ -1,0 +1,84 @@
+{
+  "schemaVersion": 2,
+  "generatedAt": "2026-12-31T16:05:00.000Z",
+  "title": "Design System: Relay Hub",
+  "extensions": {
+    "colorMeta": {
+      "bg": { "role": "neutral", "displayName": "Graphite Ground", "canonical": "#0d1117", "tonalRamp": ["#0b0f15", "#0d1117", "#161b22", "#2b323c", "#3a424e"] },
+      "accent": { "role": "primary", "displayName": "Enroll Ultramarine", "canonical": "#6f8dff", "tonalRamp": ["#4a63d8", "#6f8dff", "#8aa2ff"] },
+      "ok": { "role": "secondary", "displayName": "Enrolled Green", "canonical": "#3fb950", "tonalRamp": ["#0c1f14", "#3fb950"] },
+      "warn": { "role": "secondary", "displayName": "Pending Amber", "canonical": "#d29922", "tonalRamp": ["#1f1a0c", "#d29922"] },
+      "err": { "role": "secondary", "displayName": "Refused Red", "canonical": "#f85149", "tonalRamp": ["#251213", "#f85149"] }
+    },
+    "typographyMeta": {
+      "display": { "displayName": "Enroll Heading", "purpose": "The single h1 on the join page." },
+      "body": { "displayName": "Body", "purpose": "Paragraphs, labels, helper text." },
+      "mono": { "displayName": "Code", "purpose": "Invite codes, agent ids, tokens, URLs, payload pre-blocks and step numerals." }
+    },
+    "shadows": [],
+    "motion": [
+      { "name": "ease-out-quiet", "value": "ease-out 180ms", "purpose": "Panel border and opacity state change; disabled under prefers-reduced-motion." }
+    ],
+    "breakpoints": [
+      { "name": "sm", "value": "880px" }
+    ]
+  },
+  "components": [
+    {
+      "name": "Primary Button",
+      "kind": "button",
+      "refersTo": "button-primary",
+      "description": "The one action on the join form: Enroll agent.",
+      "html": "<button class=\"ds-btn-primary\">Enroll agent</button>",
+      "css": ".ds-btn-primary { font: 600 15px/1 \"Segoe UI\", system-ui, sans-serif; color: #0a1020; background: #6f8dff; border: 0; border-radius: 8px; padding: 12px 20px; min-height: 44px; cursor: pointer; } .ds-btn-primary:hover { background: #8aa2ff; } .ds-btn-primary:disabled { background: #3a4a86; color: #aab4d6; cursor: not-allowed; } .ds-btn-primary:focus-visible { outline: 2px solid #6f8dff; outline-offset: 2px; }"
+    },
+    {
+      "name": "Ghost Button",
+      "kind": "button",
+      "refersTo": "button-ghost",
+      "description": "Secondary action: Paste, copy buttons.",
+      "html": "<button class=\"ds-btn-ghost\">Paste</button>",
+      "css": ".ds-btn-ghost { font: 400 14px/1.3 \"Segoe UI\", system-ui, sans-serif; color: #e6edf3; background: transparent; border: 1px solid #3a424e; border-radius: 8px; padding: 9px 12px; min-height: 40px; cursor: pointer; } .ds-btn-ghost:hover { border-color: #6f8dff; } .ds-btn-ghost:focus-visible { outline: 2px solid #6f8dff; outline-offset: 2px; }"
+    },
+    {
+      "name": "Code Input",
+      "kind": "input",
+      "refersTo": "input",
+      "description": "Invite code slot: recessed monospace input with the code prefilled from the link.",
+      "html": "<input class=\"ds-input-code\" value=\"rh_invite_7o0Cc3_qkULEdKPv\" aria-label=\"Invite code\">",
+      "css": ".ds-input-code { font: 600 15px/1.3 ui-monospace, Consolas, monospace; letter-spacing: 0.01em; color: #e6edf3; background: #0b0f15; border: 1px solid #3a424e; border-radius: 8px; padding: 11px 13px; width: 100%; } .ds-input-code::placeholder { color: #8a95a6; } .ds-input-code:focus { border-color: #6f8dff; outline: none; box-shadow: 0 0 0 3px rgba(111,141,255,0.22); }"
+    },
+    {
+      "name": "Field Label",
+      "kind": "custom",
+      "refersTo": "input",
+      "description": "Uppercase micro label above each input.",
+      "html": "<label class=\"ds-label\">Agent id</label>",
+      "css": ".ds-label { display: block; font-size: 12px; text-transform: uppercase; letter-spacing: 0.08em; color: #a8b3c4; margin-bottom: 6px; font-family: \"Segoe UI\", system-ui, sans-serif; }"
+    },
+    {
+      "name": "Status Pill",
+      "kind": "chip",
+      "refersTo": "button-primary",
+      "description": "Enrolled / pending / refused state on the result panel.",
+      "html": "<span class=\"ds-pill ds-pill-ok\">Enrolled</span>",
+      "css": ".ds-pill { display: inline-flex; align-items: center; gap: 6px; border-radius: 999px; padding: 2px 10px; font: 600 12px/1.6 \"Segoe UI\", system-ui, sans-serif; } .ds-pill-ok { color: #3fb950; background: #0c1f14; } .ds-pill-warn { color: #d29922; background: #1f1a0c; } .ds-pill-err { color: #f85149; background: #251213; }"
+    },
+    {
+      "name": "Result Panel",
+      "kind": "card",
+      "refersTo": "panel",
+      "description": "Token block returned by a successful enrollment, with copy actions.",
+      "html": "<div class=\"ds-result\"><div class=\"ds-result-head\"><span class=\"ds-pill ds-pill-ok\">Enrolled</span><span>claude-backend is on the hub</span></div><pre class=\"ds-result-body\">RELAYHUB_URL=http://localhost:8787\nRELAYHUB_TOKEN=rh_agent_&lt;redacted&gt;</pre></div>",
+      "css": ".ds-result { border: 1px solid #2b323c; border-radius: 12px; background: #0b0f15; overflow: hidden; color: #e6edf3; font-family: \"Segoe UI\", system-ui, sans-serif; } .ds-result-head { display: flex; align-items: center; gap: 10px; padding: 12px 16px; border-bottom: 1px solid #2b323c; font-size: 13px; } .ds-result-body { margin: 0; padding: 14px 16px; font: 12.5px/1.6 ui-monospace, Consolas, monospace; color: #d7deea; white-space: pre-wrap; word-break: break-all; }"
+    }
+  ],
+  "narrative": {
+    "northStar": "The Enrollment Counter",
+    "overview": "Relay Hub's surfaces are graphite working screens with one committed ultramarine field carrying the action, a 1px seam instead of a shadow, and state colour pairs that carry meaning: green enrolled, amber pending, red refused. Typography is the system UI face for prose and monospace only for codes, ids, tokens and payloads.",
+    "keyCharacteristics": ["Graphite ground with a single ultramarine shell and primary action", "Seams instead of shadows; one accent focus ring", "Monospace reserved for machine facts", "Self-contained single-file pages under a strict CSP"],
+    "rules": [{ "name": "Meaningful colour", "body": "Ultramarine is shell/primary/focus; green/amber/red are state pairs only.", "section": "colors" }, { "name": "Code is mono", "body": "Monospace appears only on invites, ids, tokens, URLs and payloads.", "section": "typography" }],
+    "dos": ["Keep all text at AA contrast on its own ground.", "Keep each page self-contained: no external fonts, stylesheets, or scripts."],
+    "donts": ["Don't add gradients on text, decorative glows, or border-left accent bars.", "Don't use monospace for prose."]
+  }
+}

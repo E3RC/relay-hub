@@ -1,0 +1,9 @@
+node_modules/
+data/
+.env
+.relayhub-agent.json
+*.log
+relay-hub-dsh-bundle/
+
+# local runtime config (created by init / installers)
+relayhub.config.json

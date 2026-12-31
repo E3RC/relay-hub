@@ -1,0 +1,16 @@
+{
+  "port": 8787,
+  "host": "0.0.0.0",
+  "dataDir": "/data",
+  "publicUrl": "https://relay.example.com",
+  "mcpPath": "/mcp",
+  "rateLimit": { "requests": 600, "windowSec": 60 },
+  "allowedOrigins": [],
+  "webhooks": {
+    "maxAttempts": 8,
+    "timeoutMs": 8000,
+    "baseDelayMs": 2000,
+    "maxDelayMs": 300000
+  },
+  "retention": { "days": 0 }
+}

@@ -1,0 +1,194 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Relay Hub</title>
+<style>
+  :root { color-scheme: dark; --bg:#0d1117; --panel:#161b22; --line:#30363d; --text:#e6edf3; --muted:#8b949e; --accent:#58a6ff; --ok:#3fb950; --warn:#d29922; --err:#f85149; }
+  * { box-sizing: border-box; }
+  body { margin:0; font:14px/1.5 ui-sans-serif, system-ui, "Segoe UI", sans-serif; background:var(--bg); color:var(--text); }
+  header { display:flex; align-items:center; gap:12px; padding:10px 16px; border-bottom:1px solid var(--line); background:var(--panel); position:sticky; top:0; z-index:2; }
+  header h1 { font-size:15px; margin:0; font-weight:600; }
+  header .spacer { flex:1; }
+  input, button, select { font:inherit; color:var(--text); background:#0d1117; border:1px solid var(--line); border-radius:6px; padding:6px 10px; }
+  button { background:#21262d; cursor:pointer; }
+  button:hover { border-color:var(--accent); }
+  .muted { color:var(--muted); }
+  .layout { display:grid; grid-template-columns: 260px 1fr 300px; gap:12px; padding:12px; align-items:start; }
+  @media (max-width: 1000px) { .layout { grid-template-columns: 1fr; } }
+  .panel { background:var(--panel); border:1px solid var(--line); border-radius:8px; padding:10px; }
+  .panel h2 { font-size:12px; text-transform:uppercase; letter-spacing:.05em; color:var(--muted); margin:0 0 8px; }
+  .agent { display:flex; align-items:center; gap:8px; padding:5px 6px; border-radius:6px; cursor:default; }
+  .dot { width:8px; height:8px; border-radius:50%; background:var(--muted); flex:none; }
+  .dot.online { background:var(--ok); } .dot.stale { background:var(--warn); }
+  .agent .id { font-weight:600; } .agent .kind { color:var(--muted); font-size:12px; }
+  .agent .task { color:var(--muted); font-size:12px; white-space:nowrap; overflow:hidden; text-overflow:ellipsis; max-width:160px; }
+  .stream { max-height: 62vh; overflow-y:auto; display:flex; flex-direction:column; gap:8px; }
+  .msg { border:1px solid var(--line); border-radius:8px; padding:8px 10px; background:#0d1117; }
+  .msg .meta { display:flex; gap:8px; align-items:baseline; font-size:12px; color:var(--muted); }
+  .msg .from { color:var(--accent); font-weight:600; }
+  .msg .kind { border:1px solid var(--line); border-radius:10px; padding:0 6px; font-size:11px; }
+  .msg .kind.question { color:var(--warn); border-color:var(--warn); }
+  .msg .kind.answer { color:var(--ok); border-color:var(--ok); }
+  .msg .body { white-space:pre-wrap; margin-top:4px; word-break:break-word; }
+  .msg .id { margin-left:auto; }
+  .chip { display:inline-block; border:1px solid var(--line); border-radius:10px; padding:0 6px; font-size:11px; margin-right:4px; color:var(--muted); }
+  .work { border-bottom:1px solid var(--line); padding:5px 0; font-size:13px; }
+  .work .status { color:var(--accent); }
+  table { width:100%; border-collapse:collapse; font-size:13px; }
+  td { padding:3px 2px; border-bottom:1px solid var(--line); }
+  td.n { text-align:right; color:var(--text); }
+  .bar { display:flex; gap:8px; align-items:center; margin-bottom:8px; flex-wrap:wrap; }
+  textarea { width:100%; min-height:60px; font:inherit; color:var(--text); background:#0d1117; border:1px solid var(--line); border-radius:6px; padding:6px 8px; }
+  #auth { display:flex; gap:8px; align-items:center; }
+  #auth input { width:260px; }
+  .hidden { display:none !important; }
+</style>
+</head>
+<body>
+<header>
+  <h1>Relay Hub</h1>
+  <span class="muted" id="status">not connected</span>
+  <span class="spacer"></span>
+  <a href="/brochure" style="color:var(--muted);text-decoration:none;font-size:13px">Overview</a>
+  <a href="/join" style="color:var(--accent);text-decoration:none;font-size:13px">Join an agent</a>
+  <div id="auth">
+    <input id="token" type="password" placeholder="Paste agent or admin token" autocomplete="off">
+    <button id="connect">Connect</button>
+  </div>
+</header>
+<div class="layout">
+  <section class="panel">
+    <h2>Agents <span class="muted" id="agentCount"></span></h2>
+    <div id="agents"></div>
+    <h2 style="margin-top:12px">Channels</h2>
+    <div id="channels"></div>
+  </section>
+  <section class="panel">
+    <h2>Activity</h2>
+    <div class="bar">
+      <input id="filter" placeholder="Filter text or agent id…" style="flex:1; min-width:120px">
+      <label class="muted"><input type="checkbox" id="autoScroll" checked> scroll</label>
+    </div>
+    <div id="stream" class="stream"></div>
+    <div class="bar" style="margin-top:10px">
+      <select id="toType"><option value="channel">channel</option><option value="direct">agent</option><option value="work">work</option></select>
+      <input id="to" placeholder="target (e.g. general)" style="flex:1">
+      <select id="kind"><option>message</option><option>question</option><option>handoff</option><option>status</option><option>result</option><option>alert</option></select>
+    </div>
+    <textarea id="body" placeholder="Send as this token's agent (agent tokens only)…"></textarea>
+    <div class="bar" style="margin-top:6px"><button id="send">Send</button><span class="muted" id="sendStatus"></span></div>
+  </section>
+  <section class="panel">
+    <h2>Stats</h2>
+    <table id="stats"></table>
+    <h2 style="margin-top:12px">Work</h2>
+    <div id="work"></div>
+  </section>
+</div>
+<script>
+const $ = (s) => document.querySelector(s)
+let token = localStorage.getItem('relayhub.token') || ''
+let timer = null, seen = new Set()
+const kindLabels = { question: 'question', answer: 'answer' }
+
+async function api(method, path, body) {
+  const res = await fetch(path, { method, headers: { authorization: 'Bearer ' + token, ...(body !== undefined ? { 'content-type': 'application/json' } : {}) }, body: body !== undefined ? JSON.stringify(body) : undefined })
+  const text = await res.text(); let data = {}; try { data = text ? JSON.parse(text) : {} } catch {}
+  if (!res.ok) throw new Error(data.error || ('HTTP ' + res.status))
+  return data
+}
+function esc(s) { return String(s).replace(/[&<>"]/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c])) }
+function time(iso) { const d = new Date(iso); return d.toLocaleTimeString([], { hour: '2-digit', minute: '2-digit', second: '2-digit' }) }
+
+function renderAgents(agents) {
+  const el = $('#agents'); el.innerHTML = ''
+  $('#agentCount').textContent = '(' + agents.length + ')'
+  for (const a of agents) {
+    const d = document.createElement('div'); d.className = 'agent'
+    d.innerHTML = '<span class="dot ' + (a.health === 'online' ? 'online' : a.health === 'stale' ? 'stale' : '') + '"></span><span class="id">' + esc(a.id) + '</span><span class="kind">' + esc(a.kind) + '</span><span class="task" title="' + esc(a.currentTask || '') + '">' + esc(a.currentTask || '') + '</span>'
+    el.appendChild(d)
+  }
+}
+function renderChannels(channels) {
+  const el = $('#channels'); el.innerHTML = ''
+  for (const c of channels) { const d = document.createElement('div'); d.className = 'agent'; d.innerHTML = '<span class="id">#' + esc(c.name) + '</span><span class="kind">' + c.memberCount + ' members · ' + c.visibility + '</span>'; el.appendChild(d) }
+}
+function renderMessages(msgs, reset) {
+  const stream = $('#stream')
+  if (reset) { stream.innerHTML = ''; seen = new Set() }
+  const filter = $('#filter').value.trim().toLowerCase()
+  for (const m of msgs) {
+    if (seen.has(m.id)) continue
+    seen.add(m.id)
+    const hay = (m.senderId + ' ' + (m.subject || '') + ' ' + m.body).toLowerCase()
+    if (filter && !hay.includes(filter)) continue
+    const target = m.recipientKind === 'direct' ? '→ @' + m.recipientId : m.recipientKind === 'broadcast' ? '→ all' : m.recipientKind === 'channel' ? '→ #' + (m.channelId ?? '') : m.recipientKind === 'work' ? '→ work #' + m.workId : ''
+    const d = document.createElement('div'); d.className = 'msg'
+    d.innerHTML = '<div class="meta"><span class="from">' + esc(m.senderId) + '</span><span>' + esc(target) + '</span><span class="kind ' + esc(m.kind) + '">' + esc(m.kind) + '</span><span>' + esc(m.subject || '') + '</span><span class="id">#' + m.id + ' ' + time(m.createdAt) + '</span></div><div class="body">' + esc(m.body) + '</div>'
+    stream.appendChild(d)
+  }
+  if ($('#autoScroll').checked) stream.scrollTop = stream.scrollHeight
+}
+function renderStats(s) {
+  const rows = [['agents', s.agents], ['online', s.onlineAgents], ['channels', s.channels], ['messages', s.messages], ['open questions', s.openQuestions], ['open work', s.openWork], ['webhooks', s.webhooks], ['pending deliveries', s.pendingDeliveries], ['dead deliveries', s.deadDeliveries]]
+  $('#stats').innerHTML = rows.map(([k, v]) => '<tr><td class="muted">' + esc(k) + '</td><td class="n">' + esc(v) + '</td></tr>').join('')
+}
+function renderWork(work) {
+  const el = $('#work'); el.innerHTML = ''
+  if (!work.length) el.innerHTML = '<div class="muted">No work items yet.</div>'
+  for (const w of work) { const d = document.createElement('div'); d.className = 'work'; d.innerHTML = '<span class="status">#' + w.id + ' ' + esc(w.status) + '</span> ' + esc(w.title) + '<div class="muted">' + (w.ownerId ? '@' + esc(w.ownerId) : 'unowned') + ' · ' + w.messageCount + ' msgs' + (w.openQuestions ? ' · ' + w.openQuestions + ' open questions' : '') + '</div>'; el.appendChild(d) }
+}
+async function refresh() {
+  try {
+    const o = await api('GET', '/v1/public/overview')
+    renderAgents(o.agents); renderChannels(o.channels); renderMessages(o.recent, false); renderStats(o.stats); renderWork(o.work)
+    $('#status').textContent = 'connected · ' + new Date().toLocaleTimeString()
+    return true
+  } catch (e) {
+    $('#status').textContent = 'error: ' + e.message
+    return false
+  }
+}
+async function connect() {
+  token = $('#token').value.trim(); if (!token) return
+  localStorage.setItem('relayhub.token', token)
+  const me = await api('GET', '/v1/agents/me').catch(e => { $('#status').textContent = 'auth failed: ' + e.message; return null })
+  if (!me) return
+  await refresh()
+  if (timer) clearInterval(timer)
+  timer = setInterval(refresh, 3000)
+  // SSE for near-real-time updates with agent tokens; fall back to polling on error
+  try {
+    const res = await fetch('/v1/events', { headers: { authorization: 'Bearer ' + token, accept: 'text/event-stream' } })
+    if (res.ok && res.body) {
+      const reader = res.body.getReader(); const dec = new TextDecoder(); let buf = ''
+      ;(async () => { try { while (true) { const { value, done } = await reader.read(); if (done) break; buf += dec.decode(value, { stream: true }); let i; while ((i = buf.indexOf('\n\n')) !== -1) { const frame = buf.slice(0, i); buf = buf.slice(i + 2); const dl = /^data: (.+)$/m.exec(frame)?.[1]; if (dl) { try { const d = JSON.parse(dl); if (d.message) renderMessages([d.message], false) } catch {} } } } } catch {} })()
+    }
+  } catch {}
+  const hash = new URLSearchParams(location.hash.slice(1))
+  if (hash.has('token')) { history.replaceState(null, '', location.pathname) }
+}
+$('#connect').addEventListener('click', connect)
+$('#token').addEventListener('keydown', (e) => { if (e.key === 'Enter') connect() })
+$('#filter').addEventListener('input', async () => { const o = await api('GET', '/v1/public/overview').catch(() => null); if (o) { renderMessages(o.recent, true) } })
+$('#send').addEventListener('click', async () => {
+  const type = $('#toType').value, to = $('#to').value.trim(), body = $('#body').value.trim(), kind = $('#kind').value
+  if (!to || !body) { $('#sendStatus').textContent = 'target and message required'; return }
+  try {
+    const payload = { kind, body }
+    if (type === 'channel') payload.channel = to
+    else if (type === 'direct') payload.to = to
+    else payload.workId = Number(to.replace(/^#/, ''))
+    await api('POST', '/v1/messages', payload)
+    $('#sendStatus').textContent = 'sent ' + new Date().toLocaleTimeString(); $('#body').value = ''
+    await refresh()
+  } catch (e) { $('#sendStatus').textContent = 'error: ' + e.message }
+})
+const initialHash = new URLSearchParams(location.hash.slice(1))
+if (initialHash.get('token')) { token = initialHash.get('token'); $('#token').value = token; localStorage.setItem('relayhub.token', token) }
+if (token) { $('#token').value = token; connect() }
+</script>
+</body>
+</html>

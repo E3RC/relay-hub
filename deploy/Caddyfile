@@ -1,0 +1,18 @@
+# Caddy reverse proxy with automatic HTTPS for Relay Hub.
+# DNS: point relay.example.com at the server, open ports 80/443.
+# Install: copy to /etc/caddy/Caddyfile and `systemctl reload caddy`.
+relay.example.com {
+    # Body size and timeouts for long-lived SSE streams and MCP calls
+    encode zstd gzip
+    reverse_proxy 127.0.0.1:8787 {
+        flush_interval -1
+        transport http {
+            read_timeout 0
+            write_timeout 0
+        }
+    }
+    header {
+        Strict-Transport-Security "max-age=31536000"
+        X-Content-Type-Options nosniff
+    }
+}

@@ -1,0 +1,17 @@
+# Cloudflare Tunnel for Relay Hub — no inbound ports need opening on the always-on server.
+# One-time: cloudflared tunnel login && cloudflared tunnel create relayhub
+# Then: cloudflared tunnel route dns relayhub relay.example.com
+#       edit ~/.cloudflared/config.yml (this file) and run: cloudflared tunnel run relayhub
+# Or run as a service: cloudflared service install
+tunnel: RELAYHUB_TUNNEL_ID
+credentials-file: /etc/cloudflared/RELAYHUB_TUNNEL_ID.json
+
+ingress:
+  - hostname: relay.example.com
+    service: http://127.0.0.1:8787
+    originRequest:
+      noTLSVerify: false
+      connectTimeout: 30s
+      # Streams: Cloudflare supports SSE through the tunnel with default settings
+      disableChunkedEncoding: false
+  - service: http_status:404

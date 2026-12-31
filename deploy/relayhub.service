@@ -1,0 +1,30 @@
+[Unit]
+Description=Relay Hub — self-hosted messaging hub for AI agents
+After=network-online.target
+Wants=network-online.target
+
+[Service]
+Type=simple
+# Dedicated unprivileged user created by install-linux.sh.
+User=relayhub
+Group=relayhub
+WorkingDirectory=/opt/relayhub
+EnvironmentFile=/etc/relayhub/relayhub.env
+# Node must be at /usr/bin/node (install-linux.sh links it there if it lives elsewhere).
+ExecStart=/usr/bin/node /opt/relayhub/bin/relayhub.js serve --config /etc/relayhub/relayhub.config.json
+Restart=always
+RestartSec=3
+
+# Hardening: the service can write only its data directory.
+NoNewPrivileges=true
+PrivateTmp=true
+ProtectSystem=strict
+ProtectHome=true
+ReadWritePaths=/var/lib/relayhub
+ProtectKernelTunables=true
+ProtectKernelModules=true
+ProtectControlGroups=true
+RestrictSUIDSGID=true
+
+[Install]
+WantedBy=multi-user.target

@@ -1,0 +1,22 @@
+# Relay Hub on an always-on server.
+#   1. cp .env.example .env  and fill in RELAYHUB_ADMIN_TOKEN (generate: openssl rand -base64 32)
+#   2. mkdir -p data relayhub-data   (config file is created below on first start; see docs/DEPLOY.md)
+#   3. docker compose up -d
+# The SQLite database and config are stored in ./data, mounted at /data in the container.
+services:
+  relay-hub:
+    build: .
+    image: relay-hub:latest
+    container_name: relay-hub
+    restart: unless-stopped
+    ports:
+      - "8787:8787"
+    environment:
+      RELAYHUB_ADMIN_TOKEN: "${RELAYHUB_ADMIN_TOKEN:?set RELAYHUB_ADMIN_TOKEN in .env}"
+    volumes:
+      - ./data:/data
+    # If you terminate TLS with a reverse proxy on the same host, bind only to loopback instead:
+    #   ports: ["127.0.0.1:8787:8787"]
+    logging:
+      driver: json-file
+      options: { max-size: "10m", max-file: "5" }
