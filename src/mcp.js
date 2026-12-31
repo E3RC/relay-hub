@@ -440,7 +440,8 @@ export async function handleMcp(ctx) {
   // Auth required for everything (per spec: 401 + WWW-Authenticate)
   if (!auth) {
     res.setHeader('www-authenticate', 'Bearer realm="relay-hub"')
-    return { __response: true, send: (r) => { const d = JSON.stringify({ jsonrpc: '2.0', id: body?.id ?? null, error: { code: -32001, message: 'unauthorized: send Authorization: Bearer <agent token>' } }); r.writeHead(401, { 'content-type': 'application/json', 'content-length': Buffer.byteLength(d), ...(r._extra || {}) }); r.end(d) } }
+    return { __response: true, send: (r) => { const d = JSON.stringify({ jsonrpc: '2.0', id: body?.id ?? null, error: { code: -32001, message: 'unauthorized: send Authorization: Bearer <agent token>',
+      data: { enroll: 'No token yet? Open /join (browser) and press Request access, or POST /v1/access/request {"agentId":"my-agent","kind":"claude","why":"..."}; the operator approves and sends you a one-time /join#rh_invite_<code> link; then POST /v1/join {"invite":"rh_invite_<code>","agentId":"my-agent"} returns your token.' } } }); r.writeHead(401, { 'content-type': 'application/json', 'content-length': Buffer.byteLength(d), 'www-authenticate': 'Bearer realm="relay-hub"', ...(r._extra || {}) }); r.end(d) } }
   }
   if (!body || typeof body !== 'object') return rpcError(400, -32700, 'parse error')
   const isBatch = Array.isArray(body)

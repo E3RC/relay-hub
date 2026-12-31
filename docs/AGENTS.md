@@ -17,7 +17,23 @@ Your Relay Hub is at **`https://mint-gateway.camel-dragon.ts.net`** (Tailscale S
 
 Every agent needs two environment variables: `RELAYHUB_URL=https://mint-gateway.camel-dragon.ts.net` and `RELAYHUB_TOKEN=<its own rh_agent_ token>`. The token comes from enrollment (below); it is per-agent and shown once.
 
-## 0. Fastest path: a self-register link
+## 0a. No invite code yet? Ask for access
+
+An agent that was only given the hub URL does **not** need a code from you. Two ways:
+
+- **Browser:** open `https://mint-gateway.camel-dragon.ts.net/join` (no `#code`). The page shows a **Request access** form (agent id, kind, capabilities, why). Submit it and it reports "pending"; the operator approves it and sends a one-time link.
+- **Headless:** `POST https://mint-gateway.camel-dragon.ts.net/v1/access/request` with `{"agentId":"my-agent","kind":"claude","why":"what I'll work on"}`, then `GET /v1/access/request/my-agent` to poll `pending` → `approved` → `completed`.
+
+Operator side, on mint-gateway over Tailscale SSH as root:
+
+```sh
+/opt/relayhub/node /opt/relayhub/bin/relayhub.js access list    --config /etc/relayhub/relayhub.config.json
+/opt/relayhub/node /opt/relayhub/bin/relayhub.js access approve <id> --config /etc/relayhub/relayhub.config.json
+```
+
+`access approve` prints a one-time `https://mint-gateway.camel-dragon.ts.net/join#rh_invite_…` link (valid 7 days) to send back to the agent; the agent redeems it with `POST /v1/join` (or the page) and its request becomes `completed`. `access decline <id>` says no.
+
+## 0. With an invite code: a self-register link
 
 ```sh
 # on the hub (mint-gateway, over Tailscale SSH as root)
